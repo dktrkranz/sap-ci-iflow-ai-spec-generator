@@ -2,12 +2,12 @@
 
 ## 🚀 Overview
 
-This project automates the creation of technical specification documents for SAP Integration Suite (CI/CPI) iFlows using Generative AI (Google Gemini). It parses iFlow XML files, extracts metadata and Groovy scripts, and generates a professional Word document with diagrams and AI-generated summaries.
+This project automates the creation of technical specification documents for SAP Integration Suite (CI/CPI) iFlows using Generative AI (Perplexity). It parses iFlow XML files, extracts metadata and Groovy scripts, and generates a professional Word document with diagrams and AI-generated summaries.
 
 ## ✨ Features
 
 - Parses iFlow `.iflw` XML files
-- Uses Google Gemini API to generate human-readable summaries
+- Uses Perplexity API to generate human-readable summaries
 - Creates structured Word documents with:
   - Overview
   - High-Level Design
@@ -34,7 +34,7 @@ cd sap-iflow-spec-generator
 Prepare a configuration file named config_file.json. This file should have the following structure:
 ```
 {
-  "gemini_api_key": "YOUR_API_KEY",
+  "perplexity_api_key": "YOUR_API_KEY",
   "iflow_xml_path": "path/to/iflow.iflw",
   "groovy_scripts_path": "path/to/groovy/scripts",
   "output_doc_path": "output/specification.docx"
@@ -65,8 +65,8 @@ A document that includes:
 
 ### 1. Configuration Loading: 
 Reads API keys, file paths, and settings from config_file.json.
-### 2. Gemini API Integration: 
-Sends XML fragments and Groovy scripts to Gemini for summaries.
+### 2. Perplexity API Integration:
+Sends XML fragments and Groovy scripts to Perplexity for summaries.
 ### 3. XML Parsing: 
 Extracts sections like overview, design, message flow, sender/receiver, mappings, security, error handling, and metadata.
 ### 4. Document Generation: 
@@ -74,9 +74,9 @@ Uses python-docx to build a Word document with headings, tables, diagrams, and f
 ### 5. BPMN Diagram: 
 Generates visual diagrams using matplotlib and networkx.
 ### 6. Groovy Script Extraction: 
-Summarizes Groovy logic using Gemini and embeds code and explanations.
+Summarizes Groovy logic using Perplexity and embeds code and explanations.
 ### 7. Section Summarization: 
-Each technical section is summarized using Gemini AI.
+Each technical section is summarized using Perplexity API.
 ### 8. Tables and Formatting: 
 Key properties and configurations are presented in color-coded tables.
 ### 9. Appendix and Metadata: 
@@ -86,7 +86,7 @@ Lists additional technical artifacts and metadata.
 Here are some resources to help you understand and utilize the project effectively:
 
 - [SAP Community Blog Post](https://community.sap.com/t5/technology-blog-posts-by-sap/sap-cloud-integration-ci-cpi-iflow-technical-specification-document/ba-p/14212348)
-- [Google Gemini API Documentation](https://ai.google.dev/gemini-api/docs)
+- [Perplexity API Documentation](https://docs.perplexity.ai/getting-started/overview)
 
 
 ## 🤝 Contributing
