@@ -1,5 +1,6 @@
 import json
 import xml.etree.ElementTree as ET
+from base64 import b64encode
 from docx import Document
 from docx.shared import RGBColor, Inches
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -10,13 +11,13 @@ import networkx as nx
 import os
 
 from docx.shared import Pt
+from perplexity import Perplexity
 
 
 # --- Load config ---
 with open("GenerateTS/config_file.json", "r") as f:
     config = json.load(f)
-GEMINI_API_URL = config["gemini_api_url"]
-GEMINI_API_KEY = config["gemini_api_key"]
+PERPLEXITY_API_KEY = config["perplexity_api_key"]
 XML_PATH = config["source_xml_path"]
 DOCX_PATH = config["target_docx_path"]
 GROOVY_SCRIPTS_FOLDER = config.get("groovy_scripts_folder", None)
@@ -24,16 +25,33 @@ GROOVY_SCRIPTS_FOLDER = config.get("groovy_scripts_folder", None)
 iflow_name = os.path.splitext(os.path.basename(XML_PATH))[0]
 
 
-# --- Gemini API Call ---
-def call_gemini(prompt):
-    headers = {"Content-Type": "application/json", "X-goog-api-key": GEMINI_API_KEY}
-    data = {"contents": [{"parts": [{"text": prompt}]}]}
-    response = requests.post(GEMINI_API_URL, headers=headers, json=data)
-    if response.status_code == 200:
-        result = response.json()
-        return result["candidates"][0]["content"]["parts"][0]["text"]
-    else:
-        print("Gemini error:", response.text)
+# --- Perplexity API Call ---
+def call_perplexity(prompt, encoded_xml):
+    try:
+        client = Perplexity(api_key=PERPLEXITY_API_KEY)
+        completion = client.chat.completions.create(
+            model="sonar-pro",
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": prompt
+                        },
+                        {
+                            "type": "file_url",
+                            "file_url": {
+                                "url": encoded_xml
+                            },
+                        }
+                    ]
+                }
+            ]
+        )
+        return completion.choices[0].message.content
+    except Exception as e:
+        print("Perplexity error:", e)
         return ""
 
 
@@ -392,14 +410,14 @@ def exception_props_to_xml(exceptions):
     return xml
 
 
-# --- Gemini-powered Section Summarizer ---
-def gemini_section_summary(section_name, xml_fragment, extra_context=""):
+# --- Perplexity-powered Section Summarizer ---
+def perplexity_section_summary(section_name, xml_fragment, extra_context=""):
     prompt = (
         f"Summarize the following XML for the {section_name} section of an SAP iFlow in a human-friendly, technical style. "
         f"{extra_context}\nXML:\n{xml_fragment}\n"
         "Limit to 5 sentences."
     )
-    return call_gemini(prompt)
+    return call_perplexity(prompt, b64encode(xml_fragment.encode('utf-8')).decode('utf-8'))
 
 
 # --- BPMN Diagram Generation ---
@@ -524,7 +542,7 @@ def generate_iflow_spec():
     overview_xml = extract_section_xml(
         root, ".//{http://www.omg.org/spec/BPMN/20100524/MODEL}collaboration"
     )
-    overview_text = gemini_section_summary(
+    overview_text = perplexity_section_summary(
         "Overview",
         overview_xml,
         f"Describe the purpose of this technical specification document for the iFlow named {iflow_name}. Don't explain the iflow but just provide what is the use of this technical specification document .",
@@ -537,7 +555,7 @@ def generate_iflow_spec():
     design_xml = extract_section_xml(
         root, ".//{http://www.omg.org/spec/BPMN/20100524/MODEL}process"
     )
-    design_text = gemini_section_summary(
+    design_text = perplexity_section_summary(
         "High level iFlow Design",
         design_xml,
         f"Describe the main components and flow of the message in the iFlow named {iflow_name} from Sender system to Receiver system.",
@@ -558,7 +576,7 @@ def generate_iflow_spec():
     message_flows_xml = extract_section_xml(
         root, ".//{http://www.omg.org/spec/BPMN/20100524/MODEL}messageFlow"
     )
-    message_flows_text = gemini_section_summary("Message Flow", message_flows_xml)
+    message_flows_text = perplexity_section_summary("Message Flow", message_flows_xml)
     add_paragraph(doc, message_flows_text)
     # --- CHANGE START: Add message flows table ---
     if message_flows:
@@ -584,7 +602,7 @@ def generate_iflow_spec():
         return ""
 
     process_1_xml = extract_process_1_xml(root)
-    process_1_text = gemini_section_summary(
+    process_1_text = perplexity_section_summary(
         "Main Integration Process",
         process_1_xml,
         "Summarize the main integration process and its child elements for SAP iFlow Process_1.",
@@ -650,7 +668,7 @@ def generate_iflow_spec():
         return ""
 
     local_process_xml = extract_process_local_xml(root)
-    local_process_text = gemini_section_summary(
+    local_process_text = perplexity_section_summary(
         "Main Integration Process",
         local_process_xml,
         "Summarize the main integration process and its child elements for SAP iFlow Process_1.",
@@ -714,7 +732,7 @@ def generate_iflow_spec():
     sender_props = extract_sender_properties(root)
     sender_props_xml = sender_props_to_xml(sender_props)
 
-    sender_text = gemini_section_summary(
+    sender_text = perplexity_section_summary(
         "Sender",
         sender_props_xml,
         "Identify the sender system, protocol, authentication method, and key configuration parameters. "
@@ -744,7 +762,7 @@ def generate_iflow_spec():
     receiver_props = extract_receiver_properties(root)
     receiver_props_xml = receiver_props_to_xml(receiver_props)
 
-    receiver_text = gemini_section_summary(
+    receiver_text = perplexity_section_summary(
         "Receiver",
         receiver_props_xml,
         "Identify receiver components and describe their role.",
@@ -775,7 +793,7 @@ def generate_iflow_spec():
 
     mapping_props_list = extract_mapping_properties(root)
     mapping_props_xml = mapping_props_to_xml(mapping_props_list)
-    mapping_text = gemini_section_summary(
+    mapping_text = perplexity_section_summary(
         "Mappings",
         mapping_props_xml,
         "Describe any data mapping or transformation logic.",
@@ -798,7 +816,7 @@ def generate_iflow_spec():
     security_xml = extract_section_xml(
         root, ".//{http://www.omg.org/spec/BPMN/20100524/MODEL}collaboration"
     )
-    security_text = gemini_section_summary("Security", security_xml)
+    security_text = perplexity_section_summary("Security", security_xml)
     add_paragraph(doc, security_text)
     if security:
         add_colored_table(doc, security, ["Key", "Value"])
@@ -810,7 +828,7 @@ def generate_iflow_spec():
     components_xml = extract_section_xml(
         root, ".//{http://www.omg.org/spec/BPMN/20100524/MODEL}process"
     )
-    message_handling_text = gemini_section_summary(
+    message_handling_text = perplexity_section_summary(
         "Groovy Scripts",
         components_xml,
         f"Describe how and where groovy script is used in the iflow, {iflow_name}.",
@@ -822,8 +840,8 @@ def generate_iflow_spec():
         for fname, content in groovy_scripts:
             add_heading(doc, f"Script: {fname}", level=3)
 
-            # Send script to Gemini for explanation
-            explanation = gemini_section_summary(
+            # Send script to Perplexity for explanation
+            explanation = perplexity_section_summary(
                 f"Groovy Script: {fname}",
                 content,
                 "Explain in detail what this Groovy script does in the context of SAP Integration Suite iFlow. Focus on its logic, purpose, and any important variables or functions.",
@@ -844,7 +862,7 @@ def generate_iflow_spec():
     exceptions = extract_exception_properties(root)
     exceptions_xml = exception_props_to_xml(exceptions)
 
-    error_handling_text = gemini_section_summary(
+    error_handling_text = perplexity_section_summary(
         "Error Handling & Logging",
         exceptions_xml,
         "Describe error handling and logging mechanisms.",
@@ -894,7 +912,7 @@ def generate_iflow_spec():
         + "\n".join([f"<{k}>{v}</{k}>" for k, v in metadata.items()])
         + "\n</Metadata>"
     )
-    metadata_summary = gemini_section_summary(
+    metadata_summary = perplexity_section_summary(
         "Version and Metadata",
         metadata_xml,
         "Summarize the key metadata and versioning information for this SAP iFlow.",
@@ -917,7 +935,7 @@ def generate_iflow_spec():
     appendix_xml = extract_section_xml(
         root, ".//{http://www.omg.org/spec/BPMN/20100524/MODEL}process"
     )
-    appendix_summary = gemini_section_summary(
+    appendix_summary = perplexity_section_summary(
         "Appendix",
         appendix_xml,
         "List and briefly describe all technical artifacts, mappings, and scripts referenced in this iFlow.",
